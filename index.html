@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Present Pickup — First-Person 3D Multiplayer</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.164.1/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+
+<body>
+  <!-- 3D WebGL Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- Floating 2D Nameplates Overlay -->
+  <div id="nameplates-layer"></div>
+
+  <!-- PHASE 1: LOBBY OVERLAY -->
+  <div id="lobby-overlay" class="overlay active">
+    <div class="lobby-card">
+      <div class="title-badge">🎄 FIRST-PERSON CO-OP CLEANUP</div>
+      <h1>Present Pickup</h1>
+      <p class="subtitle">Tidy up 15 waves of holiday chaos before the clock hits zero!</p>
+
+      <!-- Initial Join / Create View -->
+      <div id="lobby-entry">
+        <div class="form-group">
+          <label for="display-name-input">Display Name</label>
+          <input type="text" id="display-name-input" maxlength="16" placeholder="Leave blank for random festive name" />
+        </div>
+
+        <button id="create-party-btn" class="btn btn-primary btn-large">
+          ✨ Create Party
+        </button>
+
+        <div class="divider"><span>OR JOIN A FRIEND</span></div>
+
+        <div class="join-row">
+          <input type="text" id="join-code-input" maxlength="6" placeholder="CODE (e.g. XMAS42)" />
+          <button id="join-party-btn" class="btn btn-secondary">Join Party</button>
+        </div>
+        <p id="lobby-error" class="error-text"></p>
+      </div>
+
+      <!-- Connected Party Room View -->
+      <div id="lobby-room" class="hidden">
+        <div class="code-box">
+          <span class="code-label">PARTY JOIN CODE</span>
+          <div class="code-display-row">
+            <strong id="party-code-text">------</strong>
+            <button id="copy-code-btn" class="btn btn-small">📋 Copy Code</button>
+          </div>
+        </div>
+
+        <div class="roster-section">
+          <div class="roster-header">
+            <span>Party Roster</span>
+            <span id="roster-count">1 / 6</span>
+          </div>
+          <ul id="party-roster-list"></ul>
+        </div>
+
+        <div id="host-controls">
+          <button id="start-round-btn" class="btn btn-primary btn-large">
+            🚀 Start Round
+          </button>
+        </div>
+        <p id="waiting-host-msg" class="waiting-text hidden">
+          Waiting for the Party Host to start the round...
+        </p>
+
+        <button id="lobby-leave-btn" class="btn btn-danger-outline btn-large" style="margin-top: 10px;">
+          🚪 Leave Party
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHASE 2: IN-GAME FIRST-PERSON HUD -->
+  <div id="game-hud" class="hidden">
+    <!-- Center First-Person Crosshair & Target Prompt -->
+    <div id="crosshair-container">
+      <div id="crosshair">+</div>
+      <div id="hover-label" class="hidden">Click or Hold to Pick Up</div>
+      <div id="pointer-lock-hint">Click screen to look around • ESC for cursor</div>
+    </div>
+
+    <!-- Top Status Bar -->
+    <div class="hud-top">
+      <div class="hud-pill wave-pill">
+        <span>WAVE</span>
+        <strong id="hud-wave">1 / 15</strong>
+      </div>
+
+      <div class="hud-pill timer-pill" id="timer-box">
+        <span>TIME LEFT</span>
+        <strong id="hud-timer">05:00</strong>
+      </div>
+
+      <div class="hud-pill items-pill">
+        <span>MESS LEFT</span>
+        <strong id="hud-items-left">0</strong>
+      </div>
+
+      <button id="toggle-joystick-btn" class="hud-pill btn-pill" title="Toggle Touch Controls">
+        🕹️
+      </button>
+
+      <button id="ingame-leave-btn" class="hud-pill btn-pill btn-leave-pill" title="Leave Party">
+        <span>LEAVE</span>
+        <strong>🚪</strong>
+      </button>
+    </div>
+
+    <!-- Wave Announcement Banner -->
+    <div id="wave-banner" class="wave-banner hidden">Wave 1!</div>
+
+    <!-- Carry & Cash Status + 4-Upgrade Shop -->
+    <div class="hud-bottom">
+      <div class="player-stats-bar">
+        <div class="stat-chip cash-chip">
+          <span>💰 Clean Points</span>
+          <strong id="hud-cash">$0</strong>
+        </div>
+        <div class="stat-chip carry-chip" id="carry-chip">
+          <span>🎒 Carrying</span>
+          <strong id="hud-carry">0 / 3</strong>
+        </div>
+      </div>
+
+      <div class="upgrade-shop">
+        <button class="upgrade-btn" data-type="speed" id="upg-speed">
+          <div class="upg-top">
+            <span class="upg-icon">👟</span>
+            <span class="upg-name">Move Speed</span>
+            <span class="upg-lvl" id="lvl-speed">Lv 1/5</span>
+          </div>
+          <div class="upg-cost" id="cost-speed">$40</div>
+        </button>
+
+        <button class="upgrade-btn" data-type="capacity" id="upg-capacity">
+          <div class="upg-top">
+            <span class="upg-icon">🎒</span>
+            <span class="upg-name">Carry Cap</span>
+            <span class="upg-lvl" id="lvl-capacity">Lv 1/6</span>
+          </div>
+          <div class="upg-cost" id="cost-capacity">$50</div>
+        </button>
+
+        <button class="upgrade-btn" data-type="autoSpeed" id="upg-autoSpeed">
+          <div class="upg-top">
+            <span class="upg-icon">⚡</span>
+            <span class="upg-name">Auto-Pickup</span>
+            <span class="upg-lvl" id="lvl-autoSpeed">Lv 1/5</span>
+          </div>
+          <div class="upg-cost" id="cost-autoSpeed">$45</div>
+        </button>
+
+        <button class="upgrade-btn" data-type="multiGrab" id="upg-multiGrab">
+          <div class="upg-top">
+            <span class="upg-icon">🖐️</span>
+            <span class="upg-name">Multi-Grab</span>
+            <span class="upg-lvl" id="lvl-multiGrab">Lv 1/4</span>
+          </div>
+          <div class="upg-cost" id="cost-multiGrab">$75</div>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile / Touch Virtual Analog Joystick & Grab Button -->
+    <div id="joystick-zone" class="hidden">
+      <div id="joystick-base">
+        <div id="joystick-stick"></div>
+      </div>
+      <button id="mobile-grab-btn">✋ GRAB</button>
+    </div>
+  </div>
+
+  <!-- END-OF-ROUND SUMMARY OVERLAY -->
+  <div id="summary-overlay" class="overlay hidden">
+    <div class="lobby-card summary-card">
+      <h1 id="summary-title">🎉 Victory!</h1>
+      <p id="summary-subtitle" class="subtitle">All 15 waves cleaned with time to spare!</p>
+
+      <div class="summary-stats">
+        <div class="sum-box">
+          <span>Waves Cleared</span>
+          <strong id="sum-waves">15 / 15</strong>
+        </div>
+        <div class="sum-box">
+          <span>Time Remaining</span>
+          <strong id="sum-time">01:24</strong>
+        </div>
+      </div>
+
+      <div class="roster-section">
+        <div class="roster-header"><span>Cleanup Leaderboard</span></div>
+        <ul id="summary-leaderboard"></ul>
+      </div>
+
+      <button id="return-lobby-btn" class="btn btn-primary btn-large">
+        🏠 Return to Lobby
+      </button>
+      <button id="summary-leave-btn" class="btn btn-danger-outline btn-large" style="margin-top: 8px;">
+        🚪 Leave Party
+      </button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+  <script>
+    // Browser-only multiplayer. PeerJS connects devices across the internet;
+    // BroadcastChannel synchronizes tabs on the same origin as a fast fallback.
+    class PartyNetwork {
+      constructor() {
+        this.id = null;
+        this.code = null;
+        this.isHost = false;
+        this.peer = null;
+        this.connections = new Map();
+        this.handlers = new Map();
+        this.party = null;
+        this.timerInterval = null;
+        this.connected = false;
+      }
+
+      on(event, fn) {
+        if (!this.handlers.has(event)) this.handlers.set(event, []);
+        this.handlers.get(event).push(fn);
+        return this;
+      }
+
+      trigger(event, data) {
+        (this.handlers.get(event) || []).forEach((fn) => fn(data));
+      }
+
+      emit(event, ...args) {
+        const data = args[0] || {};
+        if (event === "createParty") {
+          this.createParty(data.name);
+        } else if (event === "joinParty") {
+          this.joinParty(data.code, data.name);
+        } else if (event === "leaveParty") {
+          if (this.isHost) {
+            this.handleHostEvent(this.id, event, data);
+          } else if (this.hostConnection) {
+            this.hostConnection.send({ event, data, id: this.id });
+          } else if (this.broadcastChannel) {
+            this.broadcastChannel.postMessage({ event, data, id: this.id, guest: true });
+          }
+          this.trigger("leftPartyConfirmed", null);
+          this.code = null;
+          this.party = null;
+          clearInterval(this.timerInterval);
+        } else if (this.isHost) {
+          this.handleHostEvent(this.id, event, data);
+        } else if (this.hostConnection) {
+          this.hostConnection.send({ event, data, id: this.id });
+        } else if (this.broadcastChannel) {
+          this.broadcastChannel.postMessage({ event, data, id: this.id, guest: true });
+        }
+        return this;
+      }
+
+      randomCode() {
+        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        let code = "";
+        for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+        return code;
+      }
+
+      randomName() {
+        const names = ["JingleJumper", "TinselTidy", "CocoaCrumb", "HollyHelper", "GingerSnap", "FrostySweeper"];
+        return names[Math.floor(Math.random() * names.length)] + Math.floor(10 + Math.random() * 89);
+      }
+
+      lobby() {
+        return {
+          code: this.party.code,
+          hostId: this.party.hostId,
+          state: this.party.state,
+          players: Array.from(this.party.players.values()).map((p) => ({
+            id: p.id, name: p.name, color: p.color, isHost: p.id === this.party.hostId
+          }))
+        };
+      }
+
+      openBroadcastChannel(code) {
+        if (!("BroadcastChannel" in window)) return;
+        this.broadcastChannel = new BroadcastChannel("present-pickup-" + code);
+        this.broadcastChannel.onmessage = ({ data }) => {
+          if (data.guest && this.isHost) {
+            this.handleHostEvent(data.id, data.event, data.data);
+          } else if (data.event) {
+            this.trigger(data.event, data.data);
+          }
+        };
+      }
+
+      createParty(name) {
+        this.code = this.randomCode();
+        this.isHost = true;
+        this.id = "host-" + this.code;
+        this.party = {
+          code: this.code,
+          hostId: this.id,
+          state: "LOBBY",
+          wave: 1,
+          timeRemaining: 300,
+          items: new Map(),
+          players: new Map()
+        };
+        this.party.players.set(this.id, this.newPlayer(this.id, name));
+        this.openBroadcastChannel(this.code);
+        this.connected = true;
+
+        if (window.Peer) {
+          this.peer = new Peer("presentpickup-" + this.code);
+          this.peer.on("open", () => {
+            this.trigger("connect", null);
+            this.trigger("partyJoined", this.lobby());
+          });
+          this.peer.on("connection", (connection) => {
+            this.connections.set(connection.peer, connection);
+            connection.on("data", (packet) => {
+              if (packet.event) this.handleHostEvent(packet.id || connection.peer, packet.event, packet.data || {});
+            });
+          });
+        } else {
+          setTimeout(() => {
+            this.trigger("connect", null);
+            this.trigger("partyJoined", this.lobby());
+          }, 0);
+        }
+      }
+
+      joinParty(code, name) {
+        const cleanCode = (code || "").trim().toUpperCase();
+        if (!cleanCode) {
+          this.trigger("partyError", "Please enter a Party Join Code.");
+          return;
+        }
+        this.code = cleanCode;
+        this.pendingName = name;
+        this.openBroadcastChannel(cleanCode);
+
+        if (window.Peer) {
+          this.peer = new Peer();
+          this.peer.on("open", (peerId) => {
+            this.id = peerId;
+            this.connected = true;
+            this.trigger("connect", null);
+            this.hostConnection = this.peer.connect("presentpickup-" + cleanCode, { reliable: true });
+            this.hostConnection.on("open", () => {
+              this.hostConnection.send({ event: "joinParty", data: { code: cleanCode, name }, id: peerId });
+            });
+            this.hostConnection.on("data", (packet) => {
+              if (packet.event) this.trigger(packet.event, packet.data);
+            });
+          });
+          this.peer.on("error", () => {
+            this.trigger("partyError", "Party code not found or peer connection unavailable.");
+          });
+        } else {
+          this.id = "tab-" + crypto.randomUUID();
+          this.broadcastChannel.postMessage({ event: "joinParty", data: { code: cleanCode, name }, id: this.id, guest: true });
+        }
+      }
+
+      newPlayer(id, name) {
+        const colors = ["#e63946", "#2a9d8f", "#f4a261", "#457b9d", "#9b5de5", "#f15bb5"];
+        const used = new Set(this.party ? Array.from(this.party.players.values()).map((p) => p.color) : []);
+        const color = colors.find((c) => !used.has(c)) || colors[0];
+        return {
+          id, name: (name || "").trim().slice(0, 16) || this.randomName(),
+          color, x: 0, z: 10, rotation: 0, cash: 0, itemsCleaned: 0,
+          heldItems: [], upgrades: { speed: 1, capacity: 1, autoSpeed: 1, multiGrab: 1 }
+        };
+      }
+
+      broadcast(event, data) {
+        this.trigger(event, data);
+        if (this.broadcastChannel) this.broadcastChannel.postMessage({ event, data });
+        for (const connection of this.connections.values()) {
+          if (connection.open) connection.send({ event, data });
+        }
+      }
+
+      spawnWave() {
+        this.party.items.clear();
+        const wave = this.party.wave;
+        const count = 8 + Math.floor(wave * 3.5);
+        const radius = Math.min(19.5, 9 + wave * 0.85);
+        for (let i = 0; i < count; i++) {
+          const roll = Math.random();
+          const presentChance = Math.min(0.65, 0.1 + wave * 0.038);
+          const candyChance = Math.min(0.85, presentChance + 0.35);
+          const type = roll < presentChance ? "present" : roll < candyChance ? "candy" : "cookie";
+          let x, z, attempts = 0;
+          do {
+            x = (Math.random() * 2 - 1) * radius;
+            z = (Math.random() * 2 - 1) * radius;
+            attempts++;
+          } while (attempts < 25 && (Math.hypot(x, z) <= 3.5 || Math.hypot(x, z - 14) <= 4.6));
+          const itemId = `item_${wave}_${i}_${Math.random().toString(36).slice(2, 6)}`;
+          this.party.items.set(itemId, {
+            id: itemId,
+            type, x, z, rotation: Math.random() * Math.PI * 2,
+            colorIndex: Math.floor(Math.random() * 5)
+          });
+        }
+      }
+
+      gameState() {
+        return {
+          code: this.party.code, state: this.party.state, wave: this.party.wave,
+          totalWaves: 15, timeRemaining: this.party.timeRemaining,
+          items: Array.from(this.party.items.values()),
+          players: Array.from(this.party.players.values()).map((p) => ({
+            ...p,
+            stats: this.playerStats(p.upgrades)
+          }))
+        };
+      }
+
+      handleHostEvent(id, event, data) {
+        if (!this.party) return;
+        if (event === "joinParty") {
+          const code = (data.code || "").toUpperCase();
+          if (code !== this.code) return this.broadcast("partyError", "Party code not found. Check the code and try again.");
+          if (this.party.players.size >= 6) return this.broadcast("partyError", "This party is full (Max 6 players).");
+          if (this.party.state !== "LOBBY") return this.broadcast("partyError", "Round already in progress! Wait for them to return to lobby.");
+          this.party.players.set(id, this.newPlayer(id, data.name));
+          this.broadcast("lobbyUpdated", this.lobby());
+          this.trigger("partyJoined", this.lobby());
+          return;
+        }
+        if (event === "leaveParty") {
+          this.party.players.delete(id);
+          if (this.party.players.size === 0) {
+            clearInterval(this.timerInterval);
+            this.party = null;
+            return;
+          }
+          if (this.party.hostId === id) this.party.hostId = Array.from(this.party.players.keys())[0];
+          this.broadcast("playerLeft", { leftPlayerId: id, lobby: this.lobby() });
+          this.broadcast("leftPartyConfirmed", null);
+          return;
+        }
+        const player = this.party.players.get(id);
+        if (!player) return;
+
+        if (event === "startRound" && this.party.hostId === id) {
+          this.party.state = "PLAYING";
+          this.party.wave = 1;
+          this.party.timeRemaining = 300;
+          let index = 0;
+          for (const p of this.party.players.values()) {
+            const angle = (index / this.party.players.size) * Math.PI * 2;
+            p.x = Math.cos(angle) * 3.5;
+            p.z = 10 - 4 + Math.sin(angle) * 2;
+            p.rotation = 0;
+            p.cash = 0; p.itemsCleaned = 0; p.heldItems = [];
+            p.upgrades = { speed: 1, capacity: 1, autoSpeed: 1, multiGrab: 1 };
+            index++;
+          }
+          this.spawnWave();
+          this.broadcast("gameStarted", this.gameState());
+          clearInterval(this.timerInterval);
+          this.timerInterval = setInterval(() => {
+            if (!this.party || this.party.state !== "PLAYING") return;
+            this.party.timeRemaining--;
+            this.broadcast("timerTick", { timeRemaining: this.party.timeRemaining });
+            if (this.party.timeRemaining <= 0) this.endRound(false);
+          }, 1000);
+        } else if (event === "returnToLobby") {
+          this.party.state = "LOBBY";
+          clearInterval(this.timerInterval);
+          this.broadcast("returnedToLobby", this.lobby());
+        } else if (event === "playerMove" && this.party.state === "PLAYING") {
+          player.x = Math.max(-21, Math.min(21, data.x));
+          player.z = Math.max(-21, Math.min(21, data.z));
+          player.rotation = data.rotation;
+          this.broadcast("playerMoved", { id, x: player.x, z: player.z, rotation: player.rotation });
+          if (Math.hypot(player.x, player.z - 14) <= 3.4 && player.heldItems.length) {
+            const values = { cookie: 10, candy: 25, present: 60 };
+            const earned = player.heldItems.reduce((sum, item) => sum + values[item.type], 0);
+            player.itemsCleaned += player.heldItems.length;
+            player.heldItems = [];
+            player.cash += earned;
+            this.broadcast("itemsDeposited", { playerId: id, earned, cash: player.cash, itemsCleaned: player.itemsCleaned });
+            if (this.party.items.size === 0) {
+              if (this.party.wave >= 15) this.endRound(true);
+              else {
+                this.party.wave++;
+                this.spawnWave();
+                this.broadcast("waveStarted", { wave: this.party.wave, totalWaves: 15, items: Array.from(this.party.items.values()) });
+              }
+            }
+          }
+        } else if (event === "pickupItem" && this.party.state === "PLAYING") {
+          const primary = this.party.items.get(data.targetItemId);
+          if (!primary || Math.hypot(player.x - primary.x, player.z - primary.z) > 6.5) return;
+          const weights = { cookie: 1, candy: 1, present: 2 };
+          const stats = this.playerStats(player.upgrades);
+          let available = stats.maxCapacity - player.heldItems.reduce((sum, item) => sum + weights[item.type], 0);
+          const candidates = [primary];
+          if (stats.multiGrabCount > 1) {
+            candidates.push(...Array.from(this.party.items.values())
+              .filter((item) => item.id !== primary.id && Math.hypot(item.x - primary.x, item.z - primary.z) <= 2.8)
+              .sort((a, b) => Math.hypot(a.x - primary.x, a.z - primary.z) - Math.hypot(b.x - primary.x, b.z - primary.z)));
+          }
+          const picked = [];
+          for (const item of candidates) {
+            if (picked.length >= stats.multiGrabCount) break;
+            if (weights[item.type] <= available) {
+              available -= weights[item.type];
+              picked.push(item);
+              player.heldItems.push({ type: item.type, colorIndex: item.colorIndex });
+              this.party.items.delete(item.id);
+            }
+          }
+          if (picked.length) this.broadcast("itemsPickedUp", { playerId: id, itemIds: picked.map((item) => item.id), heldItems: player.heldItems });
+        } else if (event === "buyUpgrade") {
+          const configs = {
+            speed: [40, 1.65, 5], capacity: [50, 1.7, 6],
+            autoSpeed: [45, 1.7, 5], multiGrab: [75, 1.9, 4]
+          };
+          const config = configs[data.type];
+          if (!config) return;
+          const level = player.upgrades[data.type];
+          if (level >= config[2]) return;
+          const cost = Math.round(config[0] * Math.pow(config[1], level - 1));
+          if (player.cash < cost) return;
+          player.cash -= cost;
+          player.upgrades[data.type]++;
+          this.broadcast("upgradePurchased", {
+            playerId: id,
+            cash: player.cash,
+            upgrades: player.upgrades,
+            stats: this.playerStats(player.upgrades)
+          });
+        }
+      }
+
+      playerStats(upgrades) {
+        return {
+          moveSpeed: 8.5 * (1 + (upgrades.speed - 1) * 0.15),
+          maxCapacity: 3 + (upgrades.capacity - 1) * 2,
+          autoPickupInterval: Math.max(0.15, 0.55 - (upgrades.autoSpeed - 1) * 0.1),
+          multiGrabCount: upgrades.multiGrab
+        };
+      }
+
+      endRound(victory) {
+        if (!this.party || this.party.state === "ENDED") return;
+        this.party.state = "ENDED";
+        clearInterval(this.timerInterval);
+        const summary = {
+          victory,
+          wavesCleared: victory ? 15 : Math.max(0, this.party.wave - 1),
+          totalWaves: 15,
+          timeRemaining: this.party.timeRemaining,
+          players: Array.from(this.party.players.values())
+            .map((p) => ({ id: p.id, name: p.name, color: p.color, itemsCleaned: p.itemsCleaned, cash: p.cash }))
+            .sort((a, b) => b.itemsCleaned - a.itemsCleaned)
+        };
+        this.broadcast("roundEnded", summary);
+      }
+    }
+
+    window.PartyNetwork = PartyNetwork;
+  </script>
+  <script type="module" src="main.js"></script>
+</body>
+
+</html>
