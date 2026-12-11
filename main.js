@@ -45,6 +45,7 @@ const pullingItems = [];         // Animated items pulling & shrinking into play
 let hoveredItemId = null;
 let isHoldingGrab = false;
 let autoPickupTimer = 0;
+let currentTimeRemaining = 300;
 
 // Movement Input State
 const keys = { w: false, a: false, s: false, d: false };
@@ -73,6 +74,7 @@ const pointerLockHint = document.getElementById('pointer-lock-hint');
 const hudWave = document.getElementById('hud-wave');
 const hudTimer = document.getElementById('hud-timer');
 const timerBox = document.getElementById('timer-box');
+const buyTimeBtn = document.getElementById('buy-time-btn');
 const hudItemsLeft = document.getElementById('hud-items-left');
 const waveBanner = document.getElementById('wave-banner');
 const hudCash = document.getElementById('hud-cash');
@@ -522,7 +524,7 @@ function setHoveredItem(newItemId) {
     curr.mesh.scale.setScalar(1.12);
 
     crosshairEl.classList.add('active-target');
-    hoverLabelEl.textContent = `✋ ${ITEM_LABELS[curr.type]} — Click or Hold`;
+    hoverLabelEl.textContent = `✋ ${ITEM_LABELS[curr.type]} — Near & aiming`;
     hoverLabelEl.classList.remove('hidden');
   } else {
     crosshairEl.classList.remove('active-target');
@@ -575,7 +577,11 @@ function getUpgradeCost(type, level) {
 }
 
 function updateHud() {
-  hudCash.textContent = `$${localPlayerState.cash}`;
+  hudCash.textContent = `${localPlayerState.cash}`;
+  const canBuyTime = gamePhase === 'PLAYING' && currentTimeRemaining > 0 && currentTimeRemaining <= 120;
+  buyTimeBtn.classList.toggle('available', canBuyTime);
+  buyTimeBtn.disabled = !canBuyTime || localPlayerState.cash < 50;
+  buyTimeBtn.classList.toggle('affordable', canBuyTime && localPlayerState.cash >= 50);
 
   if (!localPlayerState.stats) {
     localPlayerState.stats = {
@@ -652,6 +658,11 @@ document.getElementById('start-round-btn').addEventListener('click', () => {
 
 document.getElementById('return-lobby-btn').addEventListener('click', () => {
   socket.emit('returnToLobby');
+});
+
+buyTimeBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  socket.emit('buyTime');
 });
 
 function handleLeavePartyClick() {
@@ -734,6 +745,7 @@ socket.on('leftPartyConfirmed', () => {
 
 socket.on('gameStarted', (state) => {
   gamePhase = 'PLAYING';
+  currentTimeRemaining = state.timeRemaining;
   lobbyOverlay.classList.add('hidden');
   summaryOverlay.classList.add('hidden');
   gameHud.classList.remove('hidden');
@@ -797,8 +809,20 @@ socket.on('waveStarted', ({ wave, totalWaves, items }) => {
 });
 
 socket.on('timerTick', ({ timeRemaining }) => {
+  currentTimeRemaining = timeRemaining;
   hudTimer.textContent = formatTime(timeRemaining);
   timerBox.classList.toggle('urgent', timeRemaining <= 30);
+  updateHud();
+});
+
+socket.on('timePurchased', ({ playerId, cash, timeRemaining }) => {
+  currentTimeRemaining = timeRemaining;
+  hudTimer.textContent = formatTime(timeRemaining);
+  if (playerId === localPlayerId) {
+    localPlayerState.cash = cash;
+  }
+  updateHud();
+  showWaveBanner('⏱️ 30 seconds added!');
 });
 
 socket.on('upgradePurchased', ({ playerId, cash, upgrades, stats }) => {
@@ -1074,7 +1098,27 @@ function updateRaycasterHover() {
       return;
     }
   }
-  setHoveredItem(null);
+
+  // Proximity targeting: nearby items do not need to sit perfectly under the crosshair.
+  const forward = new THREE.Vector3();
+  camera.getWorldDirection(forward);
+  let nearest = null;
+  let nearestScore = Infinity;
+  for (const entry of floorItems.values()) {
+    const position = entry.mesh.position.clone();
+    const toItem = position.sub(camera.position);
+    const distance = toItem.length();
+    if (distance > 6.2) continue;
+    toItem.normalize();
+    const aimingAngle = Math.acos(Math.max(-1, Math.min(1, forward.dot(toItem))));
+    if (aimingAngle > 0.42) continue;
+    const score = distance + aimingAngle * 2;
+    if (score < nearestScore) {
+      nearestScore = score;
+      nearest = entry;
+    }
+  }
+  setHoveredItem(nearest ? nearest.id : null);
 }
 
 function updatePullingAnimations(dt) {
@@ -1203,7 +1247,7 @@ function animate() {
 
     // Update crosshair hover highlight & hold-click auto-pickup
     updateRaycasterHover();
-    if (isHoldingGrab && hoveredItemId) {
+    if (hoveredItemId) {
       autoPickupTimer += dt;
       if (autoPickupTimer >= localPlayerState.stats.autoPickupInterval) {
         autoPickupTimer = 0;

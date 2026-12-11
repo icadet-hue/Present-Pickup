@@ -102,6 +102,9 @@
       <div class="hud-pill timer-pill" id="timer-box">
         <span>TIME LEFT</span>
         <strong id="hud-timer">05:00</strong>
+        <button id="buy-time-btn" class="buy-time-btn" disabled>
+          +0:30 · 50 coins
+        </button>
       </div>
 
       <div class="hud-pill items-pill">
@@ -126,8 +129,8 @@
     <div class="hud-bottom">
       <div class="player-stats-bar">
         <div class="stat-chip cash-chip">
-          <span>💰 Clean Points</span>
-          <strong id="hud-cash">$0</strong>
+          <span>🪙 Coins</span>
+          <strong id="hud-cash">0</strong>
         </div>
         <div class="stat-chip carry-chip" id="carry-chip">
           <span>🎒 Carrying</span>
@@ -528,6 +531,18 @@
             }
           }
           if (picked.length) this.broadcast("itemsPickedUp", { playerId: id, itemIds: picked.map((item) => item.id), heldItems: player.heldItems });
+        } else if (event === "buyTime") {
+          const cost = 50;
+          if (this.party.state !== "PLAYING" || this.party.timeRemaining <= 0 || this.party.timeRemaining > 120) return;
+          if (player.cash < cost) return;
+          player.cash -= cost;
+          this.party.timeRemaining += 30;
+          this.broadcast("timePurchased", {
+            playerId: id,
+            cash: player.cash,
+            timeRemaining: this.party.timeRemaining
+          });
+          this.broadcast("timerTick", { timeRemaining: this.party.timeRemaining });
         } else if (event === "buyUpgrade") {
           const configs = {
             speed: [40, 1.65, 5], capacity: [50, 1.7, 6],

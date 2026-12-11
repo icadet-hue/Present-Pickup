@@ -407,6 +407,33 @@ input[type="text"]:focus {
   color: #fb7185;
 }
 
+.buy-time-btn {
+  display: none;
+  margin-top: 4px;
+  border: 1px solid #4ade80;
+  border-radius: 7px;
+  background: rgba(22, 101, 52, 0.95);
+  color: #fff;
+  padding: 3px 7px;
+  font-size: 10px;
+  font-weight: 900;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.buy-time-btn.available {
+  display: block;
+}
+
+.buy-time-btn.affordable {
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.45);
+}
+
+.buy-time-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .btn-pill {
   min-width: 46px;
   justify-content: center;
